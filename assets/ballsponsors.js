@@ -7,6 +7,7 @@
    fräiwëlleg: ouni Logo steet de Numm an der Kugel, ouni url keen Link. */
 window.BSM_BALL_SPONSORS = {
   '2026-11-13': { name: 'Chez Ben', opponent: 'North Fox', logo: 'chez-ben.png', url: 'http://chezben.lu/accueil.html' },
+  '2026-11-21': { name: 'Jean-Claude Lamesch', opponent: 'Bascharage Hedgehogs' },
   '2027-01-09': { name: 'Patrick Wies', opponent: 'Nitia Bettembourg' },
 };
 
