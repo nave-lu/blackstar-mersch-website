@@ -16,6 +16,7 @@
    Variablen (wrangler.jsonc): GITHUB_REPO, GITHUB_BRANCH, ALLOWED_ORIGINS
    =========================================================================== */
 
+/* Alternativ zum direkten Späicheren iwwer GitHub (Standard, kuck ADMIN.md). */
 const enc = new TextEncoder();
 const MAX_CONTENT = 1_500_000;     // Bytes JSON
 const MAX_FILE = 4_000_000;        // Bytes pro Bild (base64)

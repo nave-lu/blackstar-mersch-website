@@ -1,6 +1,6 @@
 # Admin-Bereich Black Star Mersch
 
-Wie bei Rondpoint, Krombach und HB Péiteng: **„Login“ ganz unten im Footer** (hinter „created by nave“), danach bearbeitet der Verein die Website direkt auf der Seite, am Computer und am Handy.
+Wie bei Rondpoint, Krombach und HB Péiteng: **„Login“ ganz unten links im Footer** (neben „© 2026 Black Star Mersch“), danach bearbeitet der Verein die Website direkt auf der Seite, am Computer und am Handy.
 
 ## Für den Verein: Was man ändern kann
 
@@ -21,49 +21,32 @@ Wie bei Rondpoint, Krombach und HB Péiteng: **„Login“ ganz unten im Footer*
 Leiste unten: **Bearbeiten an/aus · Inhalte · ↶ Rückgängig · Speichern · Mehr** (Kurzanleitung, Seite öffnen, Sprache, Seite zurücksetzen, Abmelden).
 Nicht gespeicherte Änderungen bleiben beim Seitenwechsel erhalten. Zum Anklicken von Links „Bearbeiten: aus“.
 
-## Demo (jetzt)
+## Speichern (direkt über GitHub, kein eigener Server)
 
-`assets/edit/site.js` → `CONFIG.mode: 'demo'`. Login **blackstar** / Passwort bei Nave (im Code steht nur der SHA-256-Hash). Gespeichert wird nur im Browser der Person (localStorage + IndexedDB für Fotos), andere Besucher sehen nichts davon.
+`assets/edit/site.js` → `CONFIG.mode: 'github'`. Beim Speichern schreibt der Browser **einen Commit** ins Repository `nave-lu/blackstar-mersch-website`:
+`assets/edit/content.js` (alle Änderungen) + neue Fotos unter `assets/uploads/`. GitHub Pages zeigt den neuen Stand nach etwa 1–2 Minuten (Browser mit altem Zwischenspeicher bis zu 10 Minuten). Die Person, die gespeichert hat, sieht ihn sofort. Jede Speicherung steht im Git-Verlauf und lässt sich zurückholen.
 
-## Live schalten (Nave, einmalig, ca. 20 Minuten)
+**Ersteinrichtung (Nave, einmalig, 3 Minuten):**
+1. GitHub → Settings → Developer settings → **Fine-grained tokens** → Generate new token. Repository access: nur `nave-lu/blackstar-mersch-website`. Permissions: **Contents → Read and write**. Ablaufdatum im Kalender eintragen.
+2. Auf der Website unten links **„Login“** → das Fenster „Admin einrichten“ erscheint (nur solange es noch kein Konto gibt) → Schlüssel, Benutzername (z. B. `comite`) und Passwort (mind. 12 Zeichen) eingeben → „Einrichten“.
 
-Die Website bleibt auf GitHub Pages. Ein kleiner Cloudflare-Worker (`worker/`) prüft die Anmeldung und schreibt beim Speichern **einen Commit** ins Repository:
-`assets/edit/content.js` (alle Änderungen) + neue Fotos unter `assets/uploads/`. GitHub Pages zeigt den neuen Stand nach etwa 1–2 Minuten; bis dahin sieht die Person, die gespeichert hat, ihren Stand schon. Jede Speicherung steht im Git-Verlauf und lässt sich zurückholen.
+Der Schlüssel wird dabei im Browser verschlüsselt und als `assets/edit/accounts.json` ins Repo geschrieben. Er steht nirgends im Klartext: Er ist mit einem Zufallsschlüssel verschlüsselt (AES-GCM), und dieser ist für jedes Konto mit dessen Passwort verschlüsselt (PBKDF2-SHA-256, 600 000 Runden). Deshalb **lange Passwörter** verwenden.
 
-1. **GitHub-Schlüssel:** GitHub → Settings → Developer settings → Fine-grained tokens → nur Repository `nave-lu/blackstar-mersch-website`, Berechtigung **Contents: Read and write**. Ablaufdatum im Kalender eintragen.
-2. **Worker veröffentlichen** (im Ordner `worker/`, einmal `npx wrangler login`):
-   ```bash
-   cd worker
-   npx wrangler deploy
-   npx wrangler secret put GITHUB_TOKEN      # Schlüssel aus Schritt 1
-   npx wrangler secret put SESSION_SECRET    # z. B. Ausgabe von: openssl rand -base64 48
-   ```
-3. **Konten anlegen** (ein Konto pro Person, Passwort mindestens 12 Zeichen):
-   ```bash
-   node scripts/admin-user.mjs comite
-   node scripts/admin-user.mjs nave
-   ```
-   Die Ausgaben zu einem Objekt zusammenfügen, z. B. `{"comite":"pbkdf2$…","nave":"pbkdf2$…"}`, und setzen:
-   ```bash
-   cd worker && npx wrangler secret put ADMIN_USERS
-   ```
-   Konto löschen = aus `ADMIN_USERS` entfernen (gilt sofort, auch für angemeldete Sitzungen).
-4. **Website umschalten:** in `assets/edit/site.js` → `mode: 'live'` und `api: 'https://blackstar-admin.<konto>.workers.dev'` (Adresse aus Schritt 2), committen, pushen.
-5. **Test:** auf www.blackstar-mersch.lu unten „Login“ → Text ändern → „Speichern“ → „Jetzt veröffentlichen“. Nach kurzer Zeit erscheint ein Commit „Website-Admin: Ännerunge vum …“.
+**Danach unter „Mehr → Konten & GitHub-Schlüssel“:** Personen hinzufügen oder entfernen, eigenes Passwort ändern, abgelaufenen GitHub-Schlüssel ersetzen. Passwort vergessen: eine andere Person setzt ein neues Konto an; geht niemand mehr, `assets/edit/accounts.json` löschen und neu einrichten.
 
-Kosten: Cloudflare Free-Plan reicht (der Worker läuft nur beim Login und Speichern).
-Eigene Domain der Website später in `worker/wrangler.jsonc` → `ALLOWED_ORIGINS` ergänzen, sonst blockiert der Browser das Speichern.
+**Alternative mit Server (wie Rondpoint):** Cloudflare-Worker in `worker/`, dann liegt der Schlüssel nur beim Worker. Einrichten: `cd worker && npx wrangler deploy`, Secrets `GITHUB_TOKEN`, `SESSION_SECRET`, `ADMIN_USERS` (Konten mit `node scripts/admin-user.mjs <name>`), dann in `site.js` `mode: 'worker'` und `api: 'https://blackstar-admin.<konto>.workers.dev'`. Test: `node tests/worker.test.mjs`.
 
 ## Aufbau
 
 | Datei | Aufgabe |
 |---|---|
-| `assets/edit/content.js` | veröffentlichter Stand (`window.BSM_PUBLISHED`), schreibt nur der Worker |
+| `assets/edit/content.js` | veröffentlichter Stand (`window.BSM_PUBLISHED`), schreibt nur der Admin |
+| `assets/edit/accounts.json` | Konten und verschlüsselter GitHub-Schlüssel (entsteht bei der Ersteinrichtung) |
 | `assets/edit/site.js` | für alle Besucher, klein: wendet den Stand an (Texte, Fotos, Listen), „Login“ im Footer, lädt den Editor nach |
 | `assets/edit/defaults.js` | Grundstand der Listen (Diashow, Sponsoren, Erfolge, Agenda, Trainingsplan) |
 | `assets/edit/editor.js`, `editor.css` | Editor, lädt erst nach dem Login |
 | `assets/ballsponsors.js` | Grundstand der Spielball-Sponsoren |
-| `worker/` | Cloudflare-Worker: Login (PBKDF2, signiertes Token), Commit über die GitHub-API |
+| `worker/` | Alternative mit Cloudflare-Worker: Login (PBKDF2, signiertes Token), Commit über die GitHub-API |
 | `tests/worker.test.mjs` | `node tests/worker.test.mjs` |
 
 Format des Stands: `texts` (je Sprache `lu/fr/de/en` nach `data-i18n`-Schlüssel, `*` für Texte ohne Schlüssel nach Seite und Position), `photos` (Original → neues Foto, `""` = ausgeblendet), `hero`, `sponsors`, `timeline`, `agenda`, `plan`, `ballSponsors`, `news`, `newsHidden`, `gameEdits` (nach FLBB-Spielnummer), `ownGames`.

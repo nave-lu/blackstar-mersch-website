@@ -5,13 +5,13 @@
    - Fotoen: antippen -> ersetzen, verstoppen, Original.
    - Lëschten (Knäppchen "Inhalte"): Spillbäll, Diashow, Erfolleger, Trainingen,
      Matcher, News, Agenda, Sponsoren.
-   - Späicheren: Demo = dëse Browser; Live = Worker -> Commit op GitHub.
+   - Späicheren: ee Commit op GitHub (direkt, oder iwwer de Worker), duerno fir all Besucher.
    D'Bedéngung ass op Däitsch (wéi bei Rondpoint / HB Péiteng).
    =========================================================================== */
 (function () {
   'use strict';
   var B = window.BSM, C = B.CONFIG, LS = B.LS, SS = B.SS, KEY = B.KEY;
-  var LIVE = C.mode === 'live';
+  var GH = C.mode !== 'worker';
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
@@ -37,15 +37,82 @@
   var state = null, savedJson = '', undoStack = [], editing = true, started = false, bar = null;
 
   /* ======================= Späicher & Login ======================= */
-  async function sha256(s) {
-    var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
-    return Array.prototype.map.call(new Uint8Array(buf), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+  /* ---- Verschlësselung (Web Crypto) ----
+     accounts.json: { v, token: {iv,c}, users: { numm: {s,n,iv,c} } }
+     De GitHub-Schlëssel ass mat engem Zoufalls-Schlëssel K verschlësselt; K steet fir all
+     Konto mat sengem Passwuert (PBKDF2, 600 000 Ronnen) verschlësselt dran. */
+  var te = new TextEncoder();
+  function b64(u8) { var s = ''; for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); }
+  function unb64(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+  async function pwKey(pass, salt, n) {
+    var base = await crypto.subtle.importKey('raw', te.encode(pass), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: n }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
+  function rawKey(raw) { return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']); }
+  async function seal(key, bytes) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return { iv: b64(iv), c: b64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, bytes))) };
+  }
+  async function open_(key, o) { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, key, unb64(o.c))); }
+  async function wrapK(pass, K) {
+    var salt = crypto.getRandomValues(new Uint8Array(16)), n = 600000;
+    var o = await seal(await pwKey(pass, salt, n), K);
+    return { s: b64(salt), n: n, iv: o.iv, c: o.c };
+  }
+  async function fetchAccounts() {
+    try {
+      var r = await fetch(B.BASE + 'assets/edit/accounts.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return null;
+      var j = await r.json();
+      return j && j.users && Object.keys(j.users).length ? j : null;
+    } catch (e) { return null; }
+  }
+  function cleanName(u) { return String(u || '').trim().toLowerCase(); }
+
+  /* ---- GitHub ---- */
+  async function gh(path, init) {
+    var tok = SS.get(KEY.session);
+    var r = await fetch('https://api.github.com/repos/' + C.repo + path, Object.assign({}, init || {}, {
+      headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      cache: 'no-store'
+    }));
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) { var e = new Error('GitHub ' + r.status + (j.message ? ': ' + j.message : '')); e.status = r.status; throw e; }
+    return j;
+  }
+  /* files: [{path, content (Text) | data (base64)}] -> EEN Commit */
+  async function commitFiles(files, message) {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      var ref = await gh('/git/ref/heads/' + C.branch);
+      var parent = await gh('/git/commits/' + ref.object.sha);
+      var tree = [];
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i];
+        var blob = await gh('/git/blobs', { method: 'POST', body: JSON.stringify(f.data != null ? { content: f.data, encoding: 'base64' } : { content: f.content, encoding: 'utf-8' }) });
+        tree.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
+      }
+      var t = await gh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: parent.tree.sha, tree: tree }) });
+      var c = await gh('/git/commits', { method: 'POST', body: JSON.stringify({ message: message, tree: t.sha, parents: [ref.object.sha] }) });
+      try { await gh('/git/refs/heads/' + C.branch, { method: 'PATCH', body: JSON.stringify({ sha: c.sha, force: false }) }); return c.sha; }
+      catch (e) { if (e.status !== 422 || attempt === 2) throw e; }   // z. B. de Spiller-Bot huet grad gepusht
+    }
+  }
+  function contentFile(content) {
+    return '/* Verëffentlechte Ännerungen aus dem Admin-Beräich. Dës Datei schreift den Admin beim\n' +
+      '   Späicheren (ee Commit); net vun Hand änneren. Eidel = d\'Säit wéi gebaut. */\n' +
+      'window.BSM_PUBLISHED = ' + JSON.stringify(content).replace(/</g, '\\u003c') + ';\n';
+  }
+  async function checkToken() {
+    var repo = await gh('');
+    if (!repo.permissions || !repo.permissions.push) { var e = new Error('Der GitHub-Schlüssel darf in diesem Repository nicht schreiben.'); e.status = 403; throw e; }
+  }
+
+  /* ---- Worker (Alternativ) ---- */
   function api(path, body) {
     var tok = SS.get(KEY.session);
     return fetch(C.api.replace(/\/$/, '') + path, {
       method: 'POST',
-      headers: Object.assign({ 'Content-Type': 'application/json' }, tok && tok !== 'demo' ? { Authorization: 'Bearer ' + tok } : {}),
+      headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { Authorization: 'Bearer ' + tok } : {}),
       body: JSON.stringify(body || {})
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
@@ -54,17 +121,28 @@
       });
     });
   }
+
+  /* ---- Login ---- */
+  var accountsCache = null;
   async function login(user, pass) {
-    if (!LIVE) {
-      var ok = user.trim().toLowerCase() === C.demoUser && (await sha256(pass)) === C.demoPassHash;
-      if (ok) SS.set(KEY.session, 'demo');
-      return ok;
+    var name = cleanName(user);
+    if (!GH) {
+      var j;
+      try { j = await api('/api/login', { user: name, pass: pass }); }
+      catch (e) { if (e.status === 401) return false; throw e; }
+      if (!j.token) return false;
+      SS.set(KEY.session, j.token); SS.set(KEY.user, name);
+      return true;
     }
-    var j;
-    try { j = await api('/api/login', { user: user.trim(), pass: pass }); }
-    catch (e) { if (e.status === 401) return false; throw e; }
-    if (!j.token) return false;
-    SS.set(KEY.session, j.token);
+    var acc = accountsCache || await fetchAccounts();
+    var u = acc && acc.users[name];
+    if (!u) return false;
+    var K;
+    try { K = await open_(await pwKey(pass, unb64(u.s), u.n), u); }
+    catch (e) { return false; }                              // falscht Passwuert
+    var token = new TextDecoder().decode(await open_(await rawKey(K), acc.token));
+    SS.set(KEY.session, token); SS.set(KEY.master, b64(K)); SS.set(KEY.user, name);
+    accountsCache = acc;
     return true;
   }
   function putImage(blob) {
@@ -114,10 +192,6 @@
   async function publish() {
     var out = clone(state);
     out.savedAt = new Date().toISOString();
-    if (!LIVE) {
-      LS.set(KEY.demo, JSON.stringify(out));
-      return out;
-    }
     var refs = Object.keys(refsIn(out)), files = [], map = {};
     for (var i = 0; i < refs.length; i++) {
       var blob = await getImage(refs[i]);
@@ -128,7 +202,10 @@
       files.push({ path: path, data: await blobToBase64(blob) });
     }
     out = replaceRefs(out, map);
-    await api('/api/publish', { content: out, files: files });
+    if (GH) {
+      files.push({ path: 'assets/edit/content.js', content: contentFile(out) });
+      await commitFiles(files, 'Website-Admin: Ännerunge vum ' + (SS.get(KEY.user) || 'Admin'));
+    } else await api('/api/publish', { content: out, files: files });
     LS.set(KEY.pending, JSON.stringify({ state: out, at: out.savedAt }));
     return out;
   }
@@ -285,7 +362,7 @@
   function buildBar() {
     bar = h('div', { class: 'bsm-ui bsm-bar' }, [
       h('div', { class: 'bsm-bar-in' }, [
-        h('span', { class: 'bsm-brand', text: LIVE ? 'Admin' : 'Admin · Demo' }),
+        h('span', { class: 'bsm-brand', text: 'Admin' }),
         btn('✎ Bearbeiten', 'toggle', function () { setEditing(!editing); }),
         btn('Inhalte ▾', '', function (e) { menu(e.currentTarget, contentMenu()); }),
         btn('↶', '', undo),
@@ -342,7 +419,7 @@
       { label: 'Sprache der Seite', sub: 'Texte in LB / FR / DE / EN bearbeiten', fn: langDialog },
       null,
       { label: 'Diese Seite zurücksetzen', sub: 'Texte und Fotos dieser Seite auf Original', fn: resetPage },
-      !LIVE ? { label: 'Demo: alles zurücksetzen', sub: 'alle Änderungen in diesem Browser löschen', danger: true, fn: resetDemo } : null,
+      GH ? { label: 'Konten & GitHub-Schlüssel', sub: 'Personen mit Zugang, Passwort ändern', fn: accountsDialog } : null,
       { label: 'Abmelden', fn: logout }
     ].filter(function (x, i, a) { return x !== null || (i > 0 && a[i - 1] !== null); });
   }
@@ -367,7 +444,7 @@
       '<p><b>Inhalte:</b> Spielbälle (Sponsor mit Logo, Größe und Position im Kreis), Diashow, News, Spiele, Trainings, Erfolge, Agenda und Sponsoren.</p>' +
       '<p><b>Zu einer anderen Seite:</b> „Bearbeiten: aus“, dann normal klicken, oder „Mehr → Seite öffnen“.</p>' +
       '<p><b>Speichern:</b> Änderungen bleiben bis zum Speichern in diesem Browser (auch beim Seitenwechsel). ' +
-      (LIVE ? '„Speichern“ veröffentlicht für alle Besucher, nach 1–2 Minuten sichtbar.' : '<b>Demo:</b> „Speichern“ speichert nur in diesem Browser.') + '</p>' +
+      '„Speichern“ veröffentlicht für alle Besucher. Sichtbar nach etwa 1–2 Minuten (manche Browser zeigen bis zu 10 Minuten noch die alte Version).</p>' +
       '<p><b>↶</b> nimmt den letzten Schritt zurück.</p>' }), [btn('Verstanden', 'primary', closeModal)]);
   }
 
@@ -517,8 +594,7 @@
     if (!n) { toast('Keine neuen Änderungen.'); return; }
     var body = h('div', {}, [
       h('p', { text: n + (n === 1 ? ' Änderung' : ' Änderungen') + ' seit dem letzten Speichern.' }),
-      h('p', { class: 'bsm-note', text: LIVE ? 'Nach dem Speichern sehen alle Besucher die neue Version in etwa 1–2 Minuten.' :
-        'Demo-Modus: gespeichert wird nur in diesem Browser. Für den Betrieb richtet Nave das Speichern auf dem Server ein.' })
+      h('p', { class: 'bsm-note', text: 'Nach dem Speichern sehen alle Besucher die neue Version in etwa 1–2 Minuten. In diesem Browser ist sie sofort zu sehen.' })
     ]);
     modal('Speichern', body, [
       btn('Abbrechen', '', closeModal),
@@ -526,17 +602,17 @@
         if (!confirm('Alle nicht gespeicherten Änderungen verwerfen?')) return;
         LS.del(KEY.draft); closeModal(); reloadKeep();
       }),
-      btn(LIVE ? 'Jetzt veröffentlichen' : 'Speichern', 'primary', async function (ev) {
+      btn('Jetzt veröffentlichen', 'primary', async function (ev) {
         var b = ev.currentTarget; b.disabled = true; b.textContent = 'Speichert …';
         try {
           var out = await publish();
           state = out; savedJson = JSON.stringify(out); undoStack = []; saveUndo();
           LS.del(KEY.draft); B.setContent(state);
           closeModal(); updateBar();
-          toast(LIVE ? 'Gespeichert. In 1–2 Minuten für alle sichtbar.' : 'Gespeichert (Demo: in diesem Browser).');
+          toast('Gespeichert. In 1–2 Minuten für alle sichtbar.');
         } catch (err) {
           b.disabled = false; b.textContent = 'Nochmal versuchen';
-          if (err.status === 401) { SS.del(KEY.session); toast('Anmeldung abgelaufen, bitte neu anmelden. Die Änderungen bleiben erhalten.', true); closeModal(); showLogin(); }
+          if (err.status === 401) { SS.del(KEY.session); SS.del(KEY.master); toast('Anmeldung abgelaufen, bitte neu anmelden. Die Änderungen bleiben erhalten.', true); closeModal(); showLogin(); }
           else toast('Speichern fehlgeschlagen: ' + err.message, true);
         }
       })
@@ -562,16 +638,10 @@
     });
     reloadKeep();
   }
-  function resetDemo() {
-    if (!confirm('Alle Änderungen dieser Demo in diesem Browser löschen?')) return;
-    LS.del(KEY.demo); LS.del(KEY.draft);
-    try { indexedDB.deleteDatabase('bsm-edit'); } catch (e) {}
-    reloadKeep();
-  }
   function logout() {
     if (dirty() && !confirm('Es gibt nicht gespeicherte Änderungen. Sie bleiben in diesem Browser für die nächste Anmeldung. Trotzdem abmelden?')) return;
-    if (LIVE) api('/api/logout', {}).catch(function () {});
-    SS.del(KEY.session); SS.del(KEY.open); SS.del('bsm-edit-undo');
+    if (!GH) api('/api/logout', {}).catch(function () {});
+    SS.del(KEY.session); SS.del(KEY.master); SS.del(KEY.user); SS.del(KEY.open); SS.del('bsm-edit-undo');
     location.reload();
   }
 
@@ -860,25 +930,125 @@
   }
 
   /* ======================= Login-Fënster ======================= */
-  function showLogin() {
+  async function showLogin() {
+    if (GH) {
+      var acc = await fetchAccounts();
+      accountsCache = acc;
+      if (!acc) { showSetup(); return; }
+    }
     var user = inp('', { autocomplete: 'username', autocapitalize: 'none' });
     var pass = inp('', { type: 'password', autocomplete: 'current-password' });
     var err = h('p', { class: 'bsm-err', hidden: true });
     var go = btn('Anmelden', 'primary', submit);
     async function submit() {
-      go.disabled = true; err.hidden = true;
+      go.disabled = true; go.textContent = 'Prüft …'; err.hidden = true;
       try {
         if (await login(user.value, pass.value)) { closeModal(); init(); toast('Angemeldet. Tippe einen Text oder ein Foto an.'); }
         else { err.textContent = 'Benutzername oder Passwort stimmt nicht.'; err.hidden = false; }
       } catch (e) { err.textContent = e.status === 429 ? 'Zu viele Versuche. Bitte später nochmal.' : 'Anmeldung nicht möglich: ' + e.message; err.hidden = false; }
-      go.disabled = false;
+      go.disabled = false; go.textContent = 'Anmelden';
     }
     var form = h('form', { class: 'bsm-login', onsubmit: function (e) { e.preventDefault(); submit(); } }, [
       field('Benutzername', user), field('Passwort', pass), err,
-      !LIVE ? h('p', { class: 'bsm-note', text: 'Demo: Änderungen bleiben in diesem Browser.' }) : null,
       h('button', { type: 'submit', style: 'display:none' })
     ]);
     modal('Admin Black Star Mersch', form, [btn('Abbrechen', '', closeModal), go]);
+  }
+
+  /* ---- Ersteinrichtung: GitHub-Schlëssel + éischte Konto ---- */
+  var TOKEN_HELP = 'GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token. ' +
+    'Repository access: nur „' + C.repo + '“. Permissions: Contents → Read and write. Ablaufdatum notieren.';
+  function passOk(p1, p2) {
+    if (p1.length < 12) return 'Das Passwort braucht mindestens 12 Zeichen.';
+    if (p1 !== p2) return 'Die beiden Passwörter sind nicht gleich.';
+    return '';
+  }
+  function showSetup() {
+    var tok = inp('', { type: 'password', autocomplete: 'off', placeholder: 'github_pat_…' });
+    var user = inp('', { autocapitalize: 'none', placeholder: 'z. B. comite' });
+    var p1 = inp('', { type: 'password', autocomplete: 'new-password' });
+    var p2 = inp('', { type: 'password', autocomplete: 'new-password' });
+    var err = h('p', { class: 'bsm-err', hidden: true });
+    var go = btn('Einrichten', 'primary', async function () {
+      err.hidden = true;
+      var name = cleanName(user.value), msg = !/^[a-z0-9._-]{3,40}$/.test(name) ? 'Benutzername: 3–40 Zeichen (a–z, 0–9, . _ -).' : passOk(p1.value, p2.value);
+      if (!tok.value.trim()) msg = 'Bitte den GitHub-Schlüssel eingeben.';
+      if (msg) { err.textContent = msg; err.hidden = false; return; }
+      go.disabled = true; go.textContent = 'Richtet ein …';
+      try {
+        SS.set(KEY.session, tok.value.trim());
+        await checkToken();
+        var K = crypto.getRandomValues(new Uint8Array(32));
+        var acc = { v: 1, repo: C.repo, token: await seal(await rawKey(K), te.encode(tok.value.trim())), users: {} };
+        acc.users[name] = await wrapK(p1.value, K);
+        await commitFiles([{ path: 'assets/edit/accounts.json', content: JSON.stringify(acc, null, 1) + '\n' }], 'Website-Admin: Ersteinrichtung (Konto ' + name + ')');
+        SS.set(KEY.master, b64(K)); SS.set(KEY.user, name); accountsCache = acc;
+        closeModal(); init(); toast('Eingerichtet und angemeldet.');
+      } catch (e) {
+        SS.del(KEY.session);
+        err.textContent = e.status === 401 ? 'Der GitHub-Schlüssel ist ungültig oder abgelaufen.' : e.message; err.hidden = false;
+        go.disabled = false; go.textContent = 'Einrichten';
+      }
+    });
+    modal('Admin einrichten', h('div', {}, [
+      h('p', { text: 'Einmalig: Der Admin speichert direkt im GitHub-Repository der Website. Dafür braucht er einen GitHub-Schlüssel. Er wird hier mit dem Passwort verschlüsselt und nie im Klartext gespeichert.' }),
+      field('GitHub-Schlüssel', tok, TOKEN_HELP),
+      h('div', { class: 'bsm-grid2' }, [field('Benutzername', user), h('span')]),
+      h('div', { class: 'bsm-grid2' }, [field('Passwort (mind. 12 Zeichen)', p1), field('Passwort wiederholen', p2)]),
+      err
+    ]), [btn('Abbrechen', '', closeModal), go]);
+  }
+
+  /* ---- Konten verwalten ---- */
+  async function accountsDialog() {
+    var acc = await fetchAccounts() || accountsCache;
+    if (!acc) { toast('Konten konnten nicht geladen werden.', true); return; }
+    acc = clone(acc);
+    var me = SS.get(KEY.user) || '';
+    var Kraw = SS.get(KEY.master);
+    if (!Kraw) { toast('Bitte einmal ab- und wieder anmelden.', true); return; }
+    var K = unb64(Kraw);
+    var body = h('div', {});
+    var err = h('p', { class: 'bsm-err', hidden: true });
+    function render() {
+      body.innerHTML = '';
+      body.appendChild(h('h4', { text: 'Personen mit Zugang' }));
+      Object.keys(acc.users).sort().forEach(function (n) {
+        body.appendChild(h('div', { class: 'bsm-card bsm-inline' }, [h('b', { text: n + (n === me ? ' (du)' : '') }), h('span', { style: 'flex:1' }),
+          n === me ? null : btn('Entfernen', 'small danger', function () { if (confirm('Zugang für „' + n + '“ entfernen?')) { delete acc.users[n]; render(); } })]));
+      });
+      var nu = inp('', { autocapitalize: 'none', placeholder: 'Benutzername' }), np1 = inp('', { type: 'password', placeholder: 'Passwort (mind. 12 Zeichen)', autocomplete: 'new-password' }), np2 = inp('', { type: 'password', placeholder: 'Passwort wiederholen', autocomplete: 'new-password' });
+      body.appendChild(h('h4', { text: 'Neue Person' }));
+      body.appendChild(h('div', { class: 'bsm-grid3' }, [nu, np1, np2]));
+      body.appendChild(btn('+ Hinzufügen', 'small', async function () {
+        var n = cleanName(nu.value), m = !/^[a-z0-9._-]{3,40}$/.test(n) ? 'Benutzername: 3–40 Zeichen (a–z, 0–9, . _ -).' : acc.users[n] ? 'Diesen Namen gibt es schon.' : passOk(np1.value, np2.value);
+        if (m) { err.textContent = m; err.hidden = false; return; }
+        err.hidden = true; acc.users[n] = await wrapK(np1.value, K); render();
+      }));
+      var op1 = inp('', { type: 'password', placeholder: 'Neues Passwort', autocomplete: 'new-password' }), op2 = inp('', { type: 'password', placeholder: 'Wiederholen', autocomplete: 'new-password' });
+      body.appendChild(h('h4', { text: 'Mein Passwort ändern' }));
+      body.appendChild(h('div', { class: 'bsm-grid3' }, [op1, op2, btn('Ändern', 'small', async function () {
+        var m = passOk(op1.value, op2.value); if (m) { err.textContent = m; err.hidden = false; return; }
+        err.hidden = true; acc.users[me] = await wrapK(op1.value, K); op1.value = op2.value = ''; toast('Neues Passwort wird mit „Übernehmen“ gespeichert.');
+      })]));
+      var nt = inp('', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off' });
+      body.appendChild(h('h4', { text: 'GitHub-Schlüssel ersetzen (z. B. abgelaufen)' }));
+      body.appendChild(h('div', { class: 'bsm-grid2' }, [nt, btn('Ersetzen', 'small', async function () {
+        var old = SS.get(KEY.session);
+        try { SS.set(KEY.session, nt.value.trim()); await checkToken(); acc.token = await seal(await rawKey(K), te.encode(nt.value.trim())); nt.value = ''; toast('Neuer Schlüssel wird mit „Übernehmen“ gespeichert.'); }
+        catch (e) { SS.set(KEY.session, old); err.textContent = 'Schlüssel ungültig: ' + e.message; err.hidden = false; }
+      })]));
+      body.appendChild(h('p', { class: 'bsm-note', text: TOKEN_HELP }));
+      body.appendChild(err);
+    }
+    render();
+    modal('Konten & GitHub-Schlüssel', body, [btn('Abbrechen', '', closeModal), btn('Übernehmen', 'primary', async function (ev) {
+      var b = ev.currentTarget; b.disabled = true; b.textContent = 'Speichert …';
+      try {
+        await commitFiles([{ path: 'assets/edit/accounts.json', content: JSON.stringify(acc, null, 1) + '\n' }], 'Website-Admin: Konten geändert (' + me + ')');
+        accountsCache = acc; closeModal(); toast('Gespeichert.');
+      } catch (e) { err.textContent = 'Speichern fehlgeschlagen: ' + e.message; err.hidden = false; b.disabled = false; b.textContent = 'Übernehmen'; }
+    })], true);
   }
 
   /* ======================= Start ======================= */

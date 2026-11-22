@@ -4,26 +4,27 @@
    Muster wéi bei Rondpoint, Krombach an HB Péiteng: "Login" ënnen am Footer,
    duerno gëtt direkt op der Säit geännert. Dës Datei:
      - liest de verëffentlechte Stand (assets/edit/content.js -> BSM_PUBLISHED)
-       oder, am Browser vum Admin, den Entworf / Demo-Stand,
+       oder, am Browser vum Admin, den nach net gespäicherten Entworf,
      - gëtt de Säiten d'Donnéeë fir d'Lëschten (Diashow, Erfolleger, Trainingen,
        Matcher, Spillbäll, News, Agenda, Sponsoren),
      - setzt geännert Texter a Fotoen,
      - setzt "Login" an de Footer a lued den Editor (editor.js) eréischt no dem Login.
 
-   Betrib: CONFIG.mode
-     'demo' - alles bleift an dësem Browser (fir Presentatiounen).
-     'live' - Späicheren iwwer de Cloudflare-Worker (worker/), deen de Stand als
-              ee Commit an d'GitHub-Repo schreift; GitHub Pages weist en no ~1 Minutt.
+   Späicheren: CONFIG.mode
+     'github' - de Browser schreift de Stand als EEN Commit direkt an d'GitHub-Repo.
+                De GitHub-Schlëssel läit nëmme verschlësselt an assets/edit/accounts.json
+                a gëtt eréischt beim Login mam Passwuert opgemaach (keen eegene Server).
+     'worker' - Alternativ: iwwer de Cloudflare-Worker (worker/, kuck ADMIN.md).
+   GitHub Pages weist den neie Stand no e puer Minutten.
    =========================================================================== */
 (function () {
   'use strict';
 
   var CONFIG = {
-    mode: 'demo',          // 'demo' | 'live'
-    api: '',               // live: Adress vum Worker, z. B. https://blackstar-admin.<konto>.workers.dev
-    demoUser: 'blackstar',
-    /* Nëmmen Demo: SHA-256 vum Demo-Passwuert (d'Passwuert selwer steet net hei). */
-    demoPassHash: '8cc928f426594c0fdab95c5db20af9d8dfe25d79e2c1a58754c6254f51eb3b19'
+    mode: 'github',                         // 'github' | 'worker'
+    repo: 'nave-lu/blackstar-mersch-website',
+    branch: 'main',
+    api: ''                                 // nëmme fir 'worker'
   };
 
   /* ---------- Basis-Adress (Säiten op verschiddenen Niveauen) ---------- */
@@ -57,12 +58,11 @@
     set: function (k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
     del: function (k) { try { sessionStorage.removeItem(k); } catch (e) {} }
   };
-  var KEY = { draft: 'bsm-edit-draft', demo: 'bsm-edit-demo', pending: 'bsm-edit-pending', session: 'bsm-edit-session', open: 'bsm-edit-open' };
+  var KEY = { draft: 'bsm-edit-draft', pending: 'bsm-edit-pending', session: 'bsm-edit-session', open: 'bsm-edit-open', master: 'bsm-edit-k', user: 'bsm-edit-user' };
   function parse(s) { try { return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 
   var published = window.BSM_PUBLISHED || {};
   function savedState() {
-    if (CONFIG.mode === 'demo') return parse(LS.get(KEY.demo)) || published;
     var pend = parse(LS.get(KEY.pending));
     // ofgeschéckt, awer GitHub Pages weist et nach net: bis dohin dee Stand weisen
     if (pend && pend.state && (!published.savedAt || published.savedAt < pend.state.savedAt)) return pend.state;
@@ -76,7 +76,7 @@
   function url(p) {
     if (!p) return '';
     if (/^(https?:|data:|blob:|\/\/)/.test(p)) return p;
-    if (p.indexOf('idb:') === 0) return '';                    // Demo-Foto, gëtt duerno gesat
+    if (p.indexOf('idb:') === 0) return '';                    // neit Foto, nach net gespäichert: gëtt duerno gesat
     return REL + p.replace(/^\.?\//, '');
   }
   function norm(src) {
@@ -269,7 +269,7 @@
   }
   function setSrc(img, v) { resolve(v, function (u) { img.src = u; }); }
 
-  /* Demo-Fotoen leien an IndexedDB ("idb:schlëssel") */
+  /* Nei, nach net gespäichert Fotoen leien an IndexedDB ("idb:schlëssel") */
   var blobs = {};
   function idb() {
     return new Promise(function (res, rej) {
@@ -299,7 +299,7 @@
     });
   }
   function img(p) {
-    // fir d'Säiten: <img src="…"> fir e gespäichert Bild (och Demo)
+    // fir d'Säiten: <img src="…"> fir e gespäichert Bild (och en neit, lokalt)
     return p && p.indexOf('idb:') === 0 ? 'src="" data-idb="' + esc(p) + '"' : 'src="' + esc(url(p)) + '"';
   }
 
@@ -402,12 +402,15 @@
     document.head.appendChild(editorLoading);
   }
   function addLoginLink() {
-    /* dezent hannert "created by nave", sou bleift d'Mëtt vum Footer symmetresch */
-    var credit = document.querySelector('footer .footer-credit') || document.querySelector('footer .footer-legal');
-    if (!credit || document.querySelector('[data-bsm-login]')) return;
-    var sep = document.createElement('span'); sep.className = 'sep bsm-login-sep'; sep.setAttribute('aria-hidden', 'true'); sep.textContent = ' · ';
+    /* lénks nieft "© 2026 Black Star Mersch"; d'Mëtt vum Footer bleift symmetresch */
+    var copy = document.querySelector('footer > [data-i18n="footer.copy"]');
+    if (!copy || document.querySelector('[data-bsm-login]')) return;
+    var wrap = document.createElement('span'); wrap.className = 'footer-left';
+    copy.parentNode.insertBefore(wrap, copy);
+    wrap.appendChild(copy);
+    var sep = document.createElement('span'); sep.className = 'sep'; sep.setAttribute('aria-hidden', 'true'); sep.textContent = ' · ';
     var a = document.createElement('a'); a.href = '#login'; a.setAttribute('data-bsm-login', ''); a.textContent = 'Login';
-    credit.appendChild(sep); credit.appendChild(a);
+    wrap.appendChild(sep); wrap.appendChild(a);
     a.addEventListener('click', function (e) { e.preventDefault(); loadEditor(true); });
   }
 

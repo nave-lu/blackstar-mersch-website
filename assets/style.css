@@ -481,11 +481,14 @@
   @media (min-width:761px){
     footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;column-gap:24px;
       padding-left:max(24px, calc((100% - 1132px) / 2));padding-right:max(24px, calc((100% - 1132px) / 2));}
-    footer > span[data-i18n="footer.copy"]{justify-self:start;}
+    footer > span[data-i18n="footer.copy"], footer > .footer-left{justify-self:start;}
     footer div.footer-legal{margin-top:0;}
     footer div.footer-credit{margin-top:0;justify-self:end;}
   }
   footer .footer-credit a{color:var(--text-dim);text-decoration:none;transition:color .15s;}
+  footer .footer-left a{color:var(--text-dim);text-decoration:none;transition:color .15s;}
+  footer .footer-left a:hover{color:var(--gold);}
+  footer .footer-left .sep{opacity:.4;}
   footer .footer-credit a:hover{color:var(--gold);}
   .placeholder-note{font-size:11px;color:var(--gold-dim);text-transform:none;letter-spacing:0;margin-top:6px;}
 
