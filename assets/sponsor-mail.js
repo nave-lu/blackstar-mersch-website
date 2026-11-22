@@ -85,13 +85,17 @@
     if (!block) return [];
 
     var out = [];
-    var re = /\{date:"([^"]+)"[^}]*?homeAway:"(\w+)"[^}]*?opponent:"([^"]+)"/g;
-    var m;
+    var re = /\{date:"([^"]+)"[^}]*?homeAway:"(\w+)"[^}]*?opponent:"([^"]+)"[^}]*?gameNumber:"(\d*)"/g;
+    var m, all = [];
     while ((m = re.exec(block[1])) !== null) {
-      if (m[2] !== 'home') continue;
-      if (m[1] < todayISO) continue;
-      out.push({ date: m[1], opponent: m[3] });
+      all.push({ date: m[1], time: null, homeAway: m[2], opponent: m[3], gameNumber: m[4], teamPage: SOURCE });
     }
+    /* Am Admin-Beräich geännert Datumer, verstoppt oder eegen Matcher */
+    if (global.BSM) global.BSM.games(all, 'ball');
+    all.forEach(function (g) {
+      if (g.homeAway !== 'home' || g.date < todayISO) return;
+      out.push({ date: g.date, opponent: g.opponent });
+    });
     out.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
     return out;
   }

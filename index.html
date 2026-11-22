@@ -21,6 +21,9 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/style.css?v=1794851350">
+<script src="assets/edit/content.js?v=1795379200"></script>
+<script src="assets/edit/site.js?v=1795379200"></script>
+<script src="assets/edit/defaults.js?v=1795379200"></script>
 <script src="assets/ballsponsors.js?v=1795378077"></script>
 <script type="application/ld+json">
 {
@@ -570,7 +573,7 @@
   langswitchEl.querySelector('.globe-btn').addEventListener('click', () => langswitchEl.classList.remove('closed'));
 
   // Sponsors (for ticker only)
-  const sponsors = [["Rives de l'Alzette","https://www.rivesalzette.lu","assets/rivesalzette.png"],["Megalift S.A.","https://www.megalift.lu","assets/megalift.png"],["SecuriTec","https://www.securitec.lu","assets/securitec.png"],["BMW Bilia","https://www.bilia.bmw.lu/fr","assets/bmwbilia.png"],["Karp-Kneip","https://www.karpkneip.lu","assets/karpkneip.png"],["Emile Weber","https://www.emile-weber.lu","assets/emileweber.png"],["Gales – Vins et Crémants","https://gales.lu","assets/gales.jpg"],["Toussaint Abby","https://www.confiance.lu","assets/toussaintabby.png"],["Pizza Hut","https://www.pizzahut.lu","assets/pizzahut.png"],["Garage Kremer","https://garagekremer.lu","assets/garagekremer.png"],["A Guddesch","https://www.gudd.lu","assets/guddesch.png"],["TotalEnergies","https://www.totalenergies.lu","assets/totalenergies.jpeg"],["BIL","https://www.bil.com","assets/bil.png"],["Raiffeisen","https://www.raiffeisen.lu","assets/raiffeisen.png"],["Absolute Teamsport","https://absolute-teamsport.lu","assets/absoluteteamsport.png"],["Beim Nuddels Kniwweler","https://nuddelskniwweler.lu","assets/nuddelskniwweler.png"],["AXA","https://axa.lu/fr/agents","assets/axa.png"],["Spuerkeess","https://www.spuerkeess.lu","assets/spuerkeess.png"],["Dussmann Gruppe","https://de.dussmann.lu","assets/dussmann.png"]];
+  const sponsors = BSM.sponsors(BSM_DEFAULTS.sponsors.map(x => [x.name, x.url, x.logo]));
 
   const ticker = document.getElementById('ticker');
   const tickerHtml = sponsors.map(s => s[2]
@@ -591,6 +594,7 @@
     {date:"2026-11-26", weekday:3, time:"18:00", homeAway:"home", opponent:"Racing Luxembourg", opponentCode:"RAC", teamPage:"teams/u16-scolaires.html", teamLabelKey:null, teamLabel:"U16 – Scolaires", gameNumber:"3022002", competition:"M-Coupe de l'Avenir:1/8 finales", bsmName:"Black Star Mersch", divisionComp:"M-U16 Division 4:Phase 2"},
   ];
   // GAMES_DATA_END
+  if (window.BSM) BSM.games(nextCategoryGames, 'index');
   const categoryDisplayOrder = ["teams/senior-a-men.html","teams/senior-a-women.html","teams/senior-b-men.html","teams/senior-b-women.html","teams/senior-c-men.html","teams/u18-cadets.html","teams/u16-scolaires.html","teams/u12-poussins.html","teams/u10-prepoussins.html","teams/babybasket.html"];
   nextCategoryGames.sort((a, b) => categoryDisplayOrder.indexOf(a.teamPage) - categoryDisplayOrder.indexOf(b.teamPage));
   const dayKeysFull = {0:"day.mon",1:"day.tue",2:"day.wed",3:"day.thu",4:"day.fri",5:"day.sat",6:"day.sun"};
@@ -790,15 +794,13 @@
   }
 
   // Hero slideshow (full-width, alternating Senior A photos — the wide shots; the team pages use the closer ones)
-  const heroPhotos = [
-    "assets/hero/hero-men.jpg",
-    "assets/hero/hero-women.jpg",
-  ];
+  const heroPhotos = BSM.data('hero', BSM_DEFAULTS.hero);
   const heroSlides = document.getElementById('heroSlides');
-  heroSlides.innerHTML = heroPhotos.map((p,i) => `<img src="${p}" class="${i===0?'active':''}" alt="">`).join('');
+  heroSlides.innerHTML = heroPhotos.map((p,i) => `<img ${BSM.img(p)} class="${i===0?'active':''}" alt="">`).join('');
   let heroIdx = 0;
   setInterval(() => {
     const imgs = heroSlides.querySelectorAll('img');
+    if (imgs.length < 2) return;
     imgs[heroIdx].classList.remove('active');
     heroIdx = (heroIdx + 1) % imgs.length;
     imgs[heroIdx].classList.add('active');
@@ -820,11 +822,7 @@
 
   // Agenda — nächst Evenementer. Vergaangen Datumer verschwannen automatesch,
   // a sinn der keng méi, gëtt d'Sektioun verstoppt. Nei Evenementer hei derbäisetzen.
-  const agendaEvents = [
-    {start:"2026-10-11", end:"2026-10-11", key:"agenda.ev1", title:"Journée de la Commémoration nationale"},
-    {start:"2026-10-14", end:"2026-10-14", key:"agenda.ev2", title:"Nouveaux citoyens"},
-    {start:"2026-11-28", end:"2026-11-29", key:"agenda.ev3", title:"Chrëschtmaart"},
-  ];
+  const agendaEvents = BSM.data('agenda', BSM_DEFAULTS.agenda);
   const agendaMonths = {
     lu:["Januar","Februar","Mäerz","Abrëll","Mee","Juni","Juli","August","September","Oktober","November","Dezember"],
     fr:["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"],
@@ -877,7 +875,7 @@
         <div class="agenda-date"><span class="agenda-day${multi ? ' range' : ''}">${dayNum}</span><span class="agenda-month">${short[a.getMonth()]}</span></div>
         <div class="agenda-body">
           ${badge ? `<span class="agenda-soon">${badge}</span>` : ''}
-          <h3>${dict[ev.key] || ev.title}</h3>
+          <h3>${BSM.esc(BSM.pick(ev.title, lang))}</h3>
           <p>${agendaWhen(ev, lang)}</p>
         </div>
       </div>`;
@@ -887,22 +885,13 @@
   buildAgenda('lu');
 
   // Trainingsplang
-  const planRowsLU = [
-    ["U7 Mixtes – Babybasket","2020 – 2021","plan.cat11",{},{tue:["15h00-16h00","rue des Prés"]},{},{thu:["15h00-16h00","rue des Prés"]},{}],
-    ["U10 Mixtes – Prépoussins","2017 – 2019","plan.cat0",{},{tue:["16h00-17h00","rue des Prés"]},{},{thu:["16h00-17h00","rue des Prés"]},{}],
-    ["U12 Mixtes – Poussins","2015 – 2016","plan.cat1",{},{tue:["16h00-17h00","rue des Prés"]},{},{thu:["15h00-16h30","rue des Prés"]},{}],
-    ["U14 Minis + U16 Men – Scolaires","2011 – 2014","plan.cat3",{mon:["18h30-20h00","Krounebierg"]},{},{wed:["18h30-20h00","Krounebierg"]},{},{fri:["18h00-19h30","EIMAB 2"]}],
-    ["U18 Men – Cadets","2009 – 2010","plan.cat4",{mon:["20h00-21h30","Krounebierg"]},{tue:["18h30-20h00","rue des Prés"]},{},{},{fri:["20h00-21h30","EIMAB 2"]}],
-    ["Seniors A","<2009","plan.cat5",{},{tue:["18h30-20h00","rue des Prés"]},{},{thu:["20h00-22h00","rue des Prés"]},{fri:["20h30-22h00","rue des Prés"]}],
-    ["Seniors B / C","<2009","plan.cat6",{},{},{},{thu:["19h30-21h30","EIMAB 2"]},{}],
-    ["Dames A","<2009","plan.cat7",{},{tue:["20h00-22h00","rue des Prés"]},{},{thu:["18h30-20h00","rue des Prés"]},{}],
-    ["Dames B","<2009","plan.cat8",{},{},{},{thu:["18h15-19h45","EIMAB 1"]},{}],
-    ["Shooting Training","","plan.cat12",{},{tue:["17h00-18h30","rue des Prés"]},{},{},{}],
-    ["Strength Training – Lance","<2009","plan.cat10",{},{},{wed:["20h00-21h00","Krounebierg"]},{},{}],
-  ];
-  function slotCell(day){
-    const v = day[Object.keys(day)[0]];
-    return v ? `<td class="slot"><b>${v[0]}</b><span>${v[1]}</span></td>` : `<td></td>`;
+  const planRows = BSM.data('plan', BSM_DEFAULTS.plan);
+  function slotCell(row, day){
+    const v = row.slots && row.slots[day];
+    if (!v || !v.from) return `<td></td>`;
+    const g = BSM.GYMS[v.gym];
+    const t = v.from.replace(':','h') + (v.to ? '-' + v.to.replace(':','h') : '');
+    return `<td class="slot"><b>${BSM.esc(t)}</b><span>${BSM.esc(g ? g.plan : (v.gymText || ''))}</span></td>`;
   }
   const dayKeys = {mon:"days.mon",tue:"days.tue",wed:"days.wed",thu:"days.thu",fri:"days.fri",cat:"days.cat"};
   function buildPlan(lang){
@@ -912,13 +901,13 @@
     planTable.innerHTML = `
       <thead><tr><th>${th('cat')}</th><th>${th('mon')}</th><th>${th('tue')}</th><th>${th('wed')}</th><th>${th('thu')}</th><th>${th('fri')}</th></tr></thead>
       <tbody>
-      ${planRowsLU.map(r => {
-        const catLabel = dict[r[2]] || r[0];
-        const yearsLabel = (r[1] === '<2009') ? (dict['plan.before2009'] || r[1]) : r[1];
+      ${planRows.filter(r => !r.hidden).map(r => {
+        const catLabel = BSM.esc(BSM.pick(r.name, lang));
+        const yearsLabel = BSM.esc((r.years === '<2009') ? (dict['plan.before2009'] || r.years) : (r.years || ''));
         return `
         <tr>
           <td><span class="cat">${catLabel}</span><br><span class="yrs">${yearsLabel}</span></td>
-          ${slotCell(r[3])}${slotCell(r[4])}${slotCell(r[5])}${slotCell(r[6])}${slotCell(r[7])}
+          ${slotCell(r,'mon')}${slotCell(r,'tue')}${slotCell(r,'wed')}${slotCell(r,'thu')}${slotCell(r,'fri')}
         </tr>`;
       }).join('')}
       </tbody>`;
@@ -950,37 +939,7 @@
   buildCommittee('lu');
 
   // Timeline (nei -> al)
-  const tlText = {
-    "tl.p.cup_dammen_sieger":"Coupe FLBB Dammen, Gewënner",
-    "tl.p.75anniversaire":"75. Anniversaire vum Veräin, Séance académique & Jubiläumsbuch",
-    "tl.p.meeschter_dammen":"Lëtzebuerger Meeschter Dammen",
-    "tl.p.meeschter_cupsieger_dammen":"Lëtzebuerger Meeschter & Coupegewënner Dammen",
-    "tl.p.cupsieger_dammen":"Lëtzebuerger Coupegewënner Dammen",
-    "tl.p.meeschter_haren":"Lëtzebuerger Meeschter Hären",
-    "tl.p.grenndung":"Grënnung vum BBC Black Star Mersch",
-  };
-  const timeline = [
-    ["2025","tl.p.cup_dammen_sieger"],
-    ["2024","tl.p.cup_dammen_sieger"],
-    ["2023","tl.p.cup_dammen_sieger"],
-    ["2009","tl.p.75anniversaire"],
-    ["2007","tl.p.cup_dammen_sieger"],
-    ["1985","tl.p.meeschter_dammen"],
-    ["1983","tl.p.meeschter_cupsieger_dammen"],
-    ["1982","tl.p.meeschter_cupsieger_dammen"],
-    ["1981","tl.p.cupsieger_dammen"],
-    ["1979","tl.p.meeschter_dammen"],
-    ["1978","tl.p.cupsieger_dammen"],
-    ["1976","tl.p.meeschter_dammen"],
-    ["1975","tl.p.cupsieger_dammen"],
-    ["1973","tl.p.meeschter_dammen"],
-    ["1972","tl.p.meeschter_cupsieger_dammen"],
-    ["1971","tl.p.meeschter_dammen"],
-    ["1970","tl.p.cupsieger_dammen"],
-    ["1968","tl.p.meeschter_haren"],
-    ["1966","tl.p.meeschter_haren"],
-    ["1934","tl.p.grenndung"],
-  ];
+  const timeline = BSM.data('timeline', BSM_DEFAULTS.timeline);
   const observer = new IntersectionObserver(entries => {
     entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
   }, { threshold: 0.2 });
@@ -988,13 +947,14 @@
     const dict = i18n[lang] || {};
     const tl = document.getElementById('timeline');
     tl.innerHTML = timeline.map(t => `
-      <div class="tl-item"><div class="tl-year">${t[0]}</div><p>${dict[t[1]] || tlText[t[1]]}</p></div>`).join('');
+      <div class="tl-item"><div class="tl-year">${BSM.esc(t.year)}</div><p>${BSM.esc(BSM.pick(t.text, lang))}</p></div>`).join('');
     document.querySelectorAll('.tl-item').forEach(el => observer.observe(el));
   }
   window.__rebuildTimeline = buildTimeline;
   buildTimeline('lu');
 
-  // News swiper
+  // News swiper (eegen News aus dem Admin-Beräich kommen virun déi fest)
+  BSM.renderNewsCards(document.getElementById('newswrap'));
   const cards = document.querySelectorAll('.newscard');
   const dotsWrap = document.getElementById('dots');
   dotsWrap.innerHTML = Array.from(cards).map((_,i)=>`<div class="dot ${i===0?'active':''}"></div>`).join('');

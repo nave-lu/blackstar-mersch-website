@@ -1,0 +1,14 @@
+// Cloudflare-Worker fir den Admin-Beräich vu blackstar-mersch.lu (nëmmen /api/*).
+// D'Websäit selwer bleift op GitHub Pages. Aschalten: README → "Admin-Beräich".
+{
+  "name": "blackstar-admin",
+  "main": "index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "vars": {
+    "GITHUB_REPO": "nave-lu/blackstar-mersch-website",
+    "GITHUB_BRANCH": "main",
+    "ALLOWED_ORIGINS": "https://www.blackstar-mersch.lu,https://blackstar-mersch.lu"
+  },
+  "observability": { "enabled": true }
+}

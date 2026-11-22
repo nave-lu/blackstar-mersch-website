@@ -5,8 +5,7 @@
    gespäichert gëtt just:
      - bsm_lang            (gewielte Sprooch, technesch néideg / funktional)
      - bsm_consent         (dëse Consent selwer, technesch néideg)
-     - bsm_committee_auth  (Comité-Login, nëmme lokal, technesch néideg)
-     - bsm_news_custom     (Comité-News-Entworf, nëmme lokal, technesch néideg)
+     - bsm-edit-*          (Admin-Beräich: Umeldung an Entworf, nëmme lokal, technesch néideg)
    Deemno brauch nëmmen een eenzegen Zweck eng Zoustëmmung: extern Inhalter -
    "Google Maps" op de Halen-Säiten an Instagram-Videoen an den News. Deen ass standardméisseg AUS an
    gëtt eréischt no enger aktiver Zoustëmmung gelueden (Art. 6(1)(a) DSGVO).

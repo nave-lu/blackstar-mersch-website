@@ -21,6 +21,8 @@
 <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <link rel="stylesheet" href="../assets/style.css?v=1794851350">
+<script src="../assets/edit/content.js?v=1795379200"></script>
+<script src="../assets/edit/site.js?v=1795379200"></script>
 </head>
 <body>
 <header>
@@ -148,6 +150,7 @@
     {date:"2027-02-20", weekday:5, time:null, homeAway:"away", opponent:"Basket Esch B", opponentCode:"LAL", venue:"", gameNumber:"2501038", competition:"W-Division 1:1ier Tour"},
   ];
   // GAMES_DATA_END
+  if (window.BSM) BSM.games(nextGames);
   nextGames.sort((a, b) => a.date.localeCompare(b.date));
   const dayKeysFull = {0:"day.mon",1:"day.tue",2:"day.wed",3:"day.thu",4:"day.fri",5:"day.sat",6:"day.sun"};
   const dayFallback = {0:"Méindeg",1:"Dënschdeg",2:"Mëttwoch",3:"Donneschdeg",4:"Freideg",5:"Samschdeg",6:"Sonndeg"};

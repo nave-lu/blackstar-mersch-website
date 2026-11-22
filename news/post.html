@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Neiegkeet – Black Star Mersch</title>
 <meta name="description" content="Neiegkeet vum Black Star Mersch.">
-<meta name="robots" content="noindex">
 <link rel="icon" href="../assets/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <link rel="stylesheet" href="../assets/style.css?v=1794851350">
+<script src="../assets/edit/content.js?v=1795379200"></script>
+<script src="../assets/edit/site.js?v=1795379200"></script>
 </head>
 <body>
 <header>
@@ -83,24 +84,19 @@
   <a class="back-link" href="../news.html" data-i18n="back.news">← Zeréck op d'News</a>
 
   <div id="notFoundState" style="display:none;">
-    <div class="eyebrow">Comité</div>
-    <h1>Dëse Post gouf net fonnt</h1>
-    <div class="newsarticle-body"><p>De Link ass eventuell net méi gëlteg, oder de Post gouf an engem anere Browser gepost (dëst ass e Prototyp ouni gemeinsamen Server, d'Posts bleiwen aktuell just an deem Browser gespäichert, an deem se erstallt goufen).</p></div>
+    <h1>Dësen Artikel gouf net fonnt</h1>
+    <div class="newsarticle-body"><p>De Link ass eventuell net méi gëlteg. All aktuell News fannt Dir op der <a href="../news.html">News-Säit</a>.</p></div>
   </div>
 
   <div id="articleState" style="display:none;">
-    <div class="eyebrow" id="postEyebrow">Comité</div>
+    <div class="eyebrow" id="postEyebrow"></div>
     <h1 id="postHeadline"></h1>
-    <div id="postGallery" class="newsarticle-gallery"></div>
-    <div id="postBody" class="newsarticle-body"></div>
-    <p id="postDate" class="form-note" style="margin-top:26px;"></p>
-    <div id="postManageBar" style="margin-top:14px;display:none;gap:10px;">
-      <button type="button" id="postEditBtn" class="btn btn-outline btn-sm" style="cursor:pointer;">Editéieren</button>
-      <button type="button" id="postDeleteBtn" class="btn btn-outline btn-sm" style="cursor:pointer;" onclick="deleteThisPost()">Läschen</button>
+    <div class="newsarticle-split" id="postSplit">
+      <div id="postBody" class="newsarticle-body"></div>
+      <figure class="newsarticle-media" id="postMedia" hidden><img id="postImage" alt=""></figure>
     </div>
   </div>
 </div>
-
 <footer>
   <span data-i18n="footer.copy">© 2026 Black Star Mersch</span>
   <div class="footer-legal">
@@ -143,61 +139,27 @@
 </script>
 
 <script>
-  /* Dës Säit weist ee vum Comité gepostene Neiegkeeten-Artikel un. Prototyp ouni
-     gemeinsamen Server: d'Posts liewen a localStorage vun deemselwechten Browser,
-     an där se erstallt goufen (kucken och news.html fir Detailer dozou). */
-  const AUTH_KEY = 'bsm_committee_auth';
-  const POSTS_KEY = 'bsm_news_custom';
-
-  function safeGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
-  function safeRemoveKey(k){ try{ localStorage.removeItem(k); }catch(e){} }
-  function safeSetAll(posts){ try{ localStorage.setItem(POSTS_KEY, JSON.stringify(posts)); }catch(e){} }
-  function getPosts(){ try{ return JSON.parse(safeGet(POSTS_KEY)) || []; }catch(e){ return []; } }
-  function isLoggedIn(){ return safeGet(AUTH_KEY) === '1'; }
-  function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
-  function dateLabel(iso){
-    // 'lb-LU' huet net an alle Browser richteg ICU-Daten (fält op engleschen Format
-    // zréck); 'de-LU' gëtt zouverlässeg d'lëtzebuergesch-ähnlecht Format "13. August 2026".
-    try { return new Date(iso).toLocaleDateString('de-LU', {day:'2-digit', month:'long', year:'numeric'}); }
-    catch(e){ return ''; }
-  }
-
-  function getIdFromUrl(){
-    const params = new URLSearchParams(window.location.search);
-    return params.get('id');
-  }
-
-  function render(){
-    const id = getIdFromUrl();
-    const post = id ? getPosts().find(p => p.id === id) : null;
-    if(!post){
-      document.getElementById('notFoundState').style.display = 'block';
-      return;
-    }
-    document.title = post.headline + ' – Black Star Mersch';
-    document.getElementById('postEyebrow').textContent = post.theme || 'Comité';
-    document.getElementById('postHeadline').textContent = post.headline;
-    document.getElementById('postGallery').innerHTML = (post.photos||[]).map(src => '<figure><img src="'+src+'"></figure>').join('');
-    document.getElementById('postBody').innerHTML = post.text.split('\n').filter(Boolean).map(p => '<p>'+escapeHtml(p)+'</p>').join('');
-    document.getElementById('postDate').textContent = 'Verëffentlecht den ' + dateLabel(post.createdAt);
-    if(isLoggedIn()){
-      document.getElementById('postManageBar').style.display = 'flex';
-      document.getElementById('postEditBtn').onclick = function(){
-        window.location.href = '../news.html?manage=' + encodeURIComponent(post.id);
-      };
-      document.getElementById('postDeleteBtn').onclick = function(){ deletePost(post.id); };
-    }
+  /* Artikel, deen am Admin-Beräich (News) erstallt gouf: ?id=… */
+  (function(){
+    var id = new URLSearchParams(location.search).get('id');
+    var post = id && window.BSM ? BSM.data('news', []).filter(function(n){ return n.id === id && !n.hidden; })[0] : null;
+    if (!post) { document.getElementById('notFoundState').style.display = 'block'; return; }
+    document.title = post.title + ' – Black Star Mersch';
+    var eb = document.getElementById('postEyebrow');
+    eb.textContent = post.eyebrow || ''; eb.hidden = !post.eyebrow;
+    document.getElementById('postHeadline').textContent = post.title;
+    var body = document.getElementById('postBody');
+    body.innerHTML = String(post.body || post.teaser || '').split(/\n+/).filter(function(p){ return p.trim(); })
+      .map(function(p){ return '<p>' + BSM.esc(p) + '</p>'; }).join('');
+    if (post.link) body.insertAdjacentHTML('beforeend', '<p><a class="btn btn-gold" href="' + BSM.esc(post.link) + '"' + (/^https?:/.test(post.link) ? ' target="_blank" rel="noopener"' : '') + '>' + BSM.esc(post.linkText || 'Méi →') + '</a></p>');
+    if (post.image) {
+      document.getElementById('articleWrap').classList.add('newsarticle-wide');
+      var m = document.getElementById('postMedia'); m.hidden = false;
+      m.innerHTML = '<img ' + BSM.img(post.image) + ' alt="">';
+      BSM.fixIdb(m);
+    } else document.getElementById('postSplit').classList.remove('newsarticle-split');
     document.getElementById('articleState').style.display = 'block';
-  }
-
-  function deletePost(id){
-    if(!confirm('Wierklech läschen?')) return;
-    const remaining = getPosts().filter(p => p.id !== id);
-    safeSetAll(remaining);
-    window.location.href = '../news.html';
-  }
-
-  render();
+  })();
 </script>
 <script src="../assets/legal.js?v=1793714817" defer></script>
 </body>
